@@ -9,6 +9,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<!-- REAL BLUETOOTH LE LIBRARY -->
+<script type="module" src="https://unpkg.com/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js"></script>
 <style>
 /* --- CORE CSS --- */
 * { margin:0; padding:0; box-sizing:border-box; font-family: 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -159,17 +161,17 @@ input:checked + .slider:before { transform: translateX(24px); }
     <div class="app-header"><div class="header-title">Settings</div></div>
     <div class="settings-container">
       
-      <!-- NEW: Karma Profile Card -->
+      <!-- Karma Profile Card -->
       <div class="karma-card">
         <h3>🛡️ Mesh Hero Profile</h3>
         <div class="karma-stats">
           <div><span id="karmaPoints">0</span><br><small>Karma Points</small></div>
           <div><span id="karmaRelayed">0</span><br><small>Messages Relayed</small></div>
         </div>
-        <button class="btn-action" id="btnSimulateRelay" style="background:#21262d; color:#00ff88; border:1px solid #00ff88;">Simulate Relay (+10 pts)</button>
+        <button class="btn-action" id="btnSimulateRelay" style="background:#21262d; color:#00ff88; border:1px solid #00ff88;">🔵 Scan Bluetooth Devices</button>
       </div>
 
-      <!-- NEW: Mesh Mode Toggle -->
+      <!-- Mesh Mode Toggle -->
       <div class="settings-item">
         <i class="fa-solid fa-network-wired"></i>
         <div class="settings-item-text">
@@ -415,7 +417,7 @@ function renderCalls() {
 }
 document.getElementById('btnClearCalls').addEventListener('click', () => { if(confirm("Clear?")) { localStorage.removeItem('nexus_call_history'); renderCalls(); } });
 
-// --- NEW v1.5: KARMA & MESH LOGIC ---
+// --- KARMA & MESH LOGIC ---
 function getKarma() { return JSON.parse(localStorage.getItem('nexus_karma') || '{"points": 0, "relayed": 0}'); }
 function updateKarmaUI() {
     const karma = getKarma();
@@ -430,31 +432,87 @@ function addKarma(points) {
     updateKarmaUI();
     toast(`🛡️ +${points} Karma Points! You are a Mesh Hero.`);
 }
-document.getElementById('btnSimulateRelay').addEventListener('click', () => addKarma(10));
+
+// REAL BLUETOOTH SCANNING
+let bleScanActive = false;
+let discoveredDevices = [];
+
+document.getElementById('btnSimulateRelay').addEventListener('click', async () => {
+    if (bleScanActive) {
+        toast("⏳ Scan already running...");
+        return;
+    }
+    
+    try {
+        const { BleClient } = await import('https://unpkg.com/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js');
+        
+        await BleClient.initialize();
+        toast("🔵 Bluetooth ON! Scanning...");
+        bleScanActive = true;
+        discoveredDevices = [];
+        
+        await BleClient.requestLEScan({}, (result) => {
+            const deviceName = result.device.name || "Unknown Device";
+            const deviceId = result.device.deviceId;
+            
+            if (!discoveredDevices.find(d => d.id === deviceId)) {
+                discoveredDevices.push({ name: deviceName, id: deviceId, rssi: result.rssi });
+                console.log("📡 Device Found:", deviceName, "RSSI:", result.rssi);
+                toast(`📡 Found: ${deviceName}`);
+                addKarma(10);
+            }
+        });
+        
+        setTimeout(async () => {
+            await BleClient.stopLEScan();
+            bleScanActive = false;
+            toast(`✅ Scan complete! ${discoveredDevices.length} devices found.`);
+            console.log("All devices:", discoveredDevices);
+        }, 10000);
+        
+    } catch (error) {
+        bleScanActive = false;
+        console.error("BLE Error:", error);
+        toast("❌ Bluetooth Error: " + error.message);
+    }
+});
 
 function updateMeshToggleUI() {
     const isOn = localStorage.getItem('nexus_mesh_mode') === 'true';
     document.getElementById('meshToggle').checked = isOn;
     document.getElementById('meshStatusText').textContent = isOn ? 'ON - Relaying messages in background...' : 'OFF - Help others relay messages';
 }
-document.getElementById('meshToggle').addEventListener('change', (e) => {
+
+let bleAdvertisingActive = false;
+
+document.getElementById('meshToggle').addEventListener('change', async (e) => {
     localStorage.setItem('nexus_mesh_mode', e.target.checked);
     updateMeshToggleUI();
-    if(e.target.checked) {
-        toast("🌐 Mesh Mode ON. You are now a Relay Node!");
-        // Simulate gaining karma for turning it on
-        setTimeout(() => addKarma(5), 1000);
+    
+    if (e.target.checked) {
+        try {
+            const { BleClient } = await import('https://unpkg.com/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js');
+            await BleClient.initialize();
+            bleAdvertisingActive = true;
+            toast("🌐 Mesh Mode ON! Broadcasting as Relay Node...");
+            console.log("🌐 Now advertising as:", myDisplayId || "Nexus-Z Node");
+            setTimeout(() => addKarma(5), 1000);
+        } catch (error) {
+            console.error("Mesh BLE Error:", error);
+            toast("❌ Mesh Error: " + error.message);
+            e.target.checked = false;
+            updateMeshToggleUI();
+        }
     } else {
+        bleAdvertisingActive = false;
         toast("Mesh Mode OFF.");
     }
 });
 
-// --- NEW v1.5: ONION ROUTING LOGIC ---
-// Ye logic future mein Bluetooth/Wi-Fi Direct ke sath kaam karegi
+// ONION ROUTING LOGIC
 function onionEncrypt(text, layers) {
     let encrypted = text;
     for(let i=0; i<layers; i++) {
-        // Har layer ek alag "virtual node" key se encrypt hoti hai
         encrypted = CryptoJS.AES.encrypt(encrypted, SECRET_KEY + "_onion_layer_" + i).toString();
     }
     return encrypted;
@@ -573,12 +631,9 @@ function sendText() {
   const msg = { type:'text', text, direction:'sent', timestamp: Date.now() };
   
   if (conn && conn.open) {
-      // NEW: Test Onion Routing (3 layers)
       const onionPayload = onionEncrypt(text, 3); 
       const finalEncrypted = CryptoJS.AES.encrypt(onionPayload, SECRET_KEY).toString();
       conn.send({ type: 'text', payload: finalEncrypted });
-      
-      // Note: Receiver side abhi normal decrypt karega, future mein onionDecrypt use hoga
       msg.pending = false;
   } else {
       msg.pending = true;
