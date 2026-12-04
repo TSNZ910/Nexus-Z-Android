@@ -20,7 +20,13 @@ jobs:
     - name: Install Dependencies
       run: npm install
 
-    - name: Sync Capacitor (The Missing Magic Step)
+    - name: Fix Gradle Wrapper Path
+      run: |
+        cd android
+        sed -i 's|file:///.*|https\\://services.gradle.org/distributions/gradle-8.7-bin.zip|g' gradle/wrapper/gradle-wrapper.properties
+        cat gradle/wrapper/gradle-wrapper.properties
+
+    - name: Sync Capacitor
       run: npx cap sync android
 
     - name: Setup Java
@@ -33,7 +39,7 @@ jobs:
       run: |
         cd android
         chmod +x gradlew
-        ./gradlew assembleDebug
+        ./gradlew assembleDebug --stacktrace
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
