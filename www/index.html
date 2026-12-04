@@ -9,8 +9,17 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<!-- REAL BLUETOOTH LE LIBRARY -->
-<script type="module" src="https://unpkg.com/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js"></script>
+
+<!-- REAL BLUETOOTH LE IMPORT MAP (Fixes the module error) -->
+<script type="importmap">
+{
+  "imports": {
+    "@capacitor/core": "https://cdn.jsdelivr.net/npm/@capacitor/core@6.0.0/dist/esm/index.js",
+    "@capacitor-community/bluetooth-le": "https://cdn.jsdelivr.net/npm/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js"
+  }
+}
+</script>
+
 <style>
 /* --- CORE CSS --- */
 * { margin:0; padding:0; box-sizing:border-box; font-family: 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -444,7 +453,8 @@ document.getElementById('btnSimulateRelay').addEventListener('click', async () =
     }
     
     try {
-        const { BleClient } = await import('https://unpkg.com/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js');
+        // Fixed import using the import map
+        const { BleClient } = await import('@capacitor-community/bluetooth-le');
         
         await BleClient.initialize();
         toast("🔵 Bluetooth ON! Scanning...");
@@ -491,7 +501,8 @@ document.getElementById('meshToggle').addEventListener('change', async (e) => {
     
     if (e.target.checked) {
         try {
-            const { BleClient } = await import('https://unpkg.com/@capacitor-community/bluetooth-le@6.0.0/dist/esm/index.js');
+            // Fixed import using the import map
+            const { BleClient } = await import('@capacitor-community/bluetooth-le');
             await BleClient.initialize();
             bleAdvertisingActive = true;
             toast("🌐 Mesh Mode ON! Broadcasting as Relay Node...");
